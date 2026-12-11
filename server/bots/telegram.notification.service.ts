@@ -2,9 +2,8 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import type { Telegraf } from 'telegraf';
-import QRCode from 'qrcode';
 import { logger } from '../logging/logger';
-import { appendRawFormatToQrisUrl, fetchQrisImageBuffer } from '../integrations/qris-image';
+import { resolveQrisCardImageBuffer } from '../integrations/qris-image';
 
 function detectImageMeta(buf: Buffer): { filename: string; mimeType: string } {
   if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
@@ -258,18 +257,19 @@ export async function sendTelegramQrisInvoice(
   bot: Telegraf,
   chatId: string | number,
   caption: string,
-  qris?: { qrString?: string; qrUrl?: string },
+  qris?: { qrString?: string; qrUrl?: string; amount?: number; expiresAt?: string | null; merchantName?: string },
   replyMarkup?: Parameters<Telegraf['telegram']['sendMessage']>[2]
 ): Promise<number | null> {
   try {
-    if (qris?.qrString) {
-      const pngBuffer = await QRCode.toBuffer(qris.qrString, { width: 360, margin: 2 });
-      return await uploadPhotoResilient(bot, chatId, pngBuffer, caption, replyMarkup);
-    }
-    if (qris?.qrUrl) {
-      const rawQrUrl = appendRawFormatToQrisUrl(qris.qrUrl);
-      const imageBuffer = await fetchQrisImageBuffer(rawQrUrl);
-      return await uploadPhotoResilient(bot, chatId, imageBuffer, caption, replyMarkup);
+    if (qris?.qrString || qris?.qrUrl) {
+      const cardBuffer = await resolveQrisCardImageBuffer({
+        qrString: qris.qrString,
+        qrUrl: qris.qrUrl,
+        amount: qris.amount,
+        expiresAt: qris.expiresAt,
+        merchantName: qris.merchantName,
+      });
+      return await uploadPhotoResilient(bot, chatId, cardBuffer, caption, replyMarkup);
     }
     const msg = await bot.telegram.sendMessage(chatId, caption, replyMarkup);
     return msg.message_id;

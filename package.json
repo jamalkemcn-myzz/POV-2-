@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/cors": "^2.8.19",

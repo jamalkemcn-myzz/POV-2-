@@ -1,5 +1,4 @@
 import { getEffectivePermissions, type AdminRole } from '../domain/rbac';
-import QRCode from 'qrcode';
 import { config } from '../config/env';
 import { logger } from '../logging/logger';
 import { extractWhatsappPhoneFromJid } from '../domain/masking';
@@ -43,7 +42,7 @@ import {
   saveQrMessageReference,
   type PaymentMethod,
 } from '../services/transaction.service';
-import { fetchQrisImageBuffer } from '../integrations/qris-image';
+import { resolveQrisCardImageBuffer } from '../integrations/qris-image';
 import { digiflazzService } from '../integrations/digiflazz.service';
 import {
   resolveAdminByPlatform,
@@ -1263,20 +1262,15 @@ async function executeWhatsappOrder(
   ];
 
   try {
-    if (result.qris?.qrString) {
-      const pngBuffer = await QRCode.toBuffer(result.qris.qrString, { width: 360, margin: 2 });
-      const sent = await sock.sendMessage(jid, { image: pngBuffer, caption, quickReplies: invoiceButtons });
-      if (!params.dryRun && sent?.key) {
-        saveQrMessageReference(tx.transaction_id, {
-          platform: 'WHATSAPP',
-          chatId: (sent.key as { remoteJid?: string })?.remoteJid || jid,
-          messageId: sent.key as unknown as Record<string, unknown>,
-        });
-      }
-    } else if (result.qris?.qrUrl) {
-      const imageBuffer = await fetchQrisImageBuffer(result.qris.qrUrl);
+    if (result.qris?.qrString || result.qris?.qrUrl) {
+      const cardBuffer = await resolveQrisCardImageBuffer({
+        qrString: result.qris.qrString,
+        qrUrl: result.qris.qrUrl,
+        amount: tx.payment_amount,
+        expiresAt: tx.expired_at,
+      });
       const sent = await sock.sendMessage(jid, {
-        image: imageBuffer,
+        image: cardBuffer,
         caption,
         quickReplies: invoiceButtons,
       });

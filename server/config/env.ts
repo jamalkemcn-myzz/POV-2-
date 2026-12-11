@@ -12,6 +12,12 @@ export interface AppConfig {
   timezone: string;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   appUrl: string;
+  qrisCard: {
+    enabled: boolean;
+    merchantName: string;
+    nmid: string;
+    terminalId: string;
+  };
   database: {
     path: string;
   };
@@ -197,6 +203,7 @@ export function validateAndLoadConfig(env: NodeJS.ProcessEnv = process.env): App
   let waEnabled = false;
   let tgEnabled = false;
   let backupEnabled = true;
+  let qrisCardEnabled = true;
   let trustProxy = false;
   let maintenanceModeDefault = false;
 
@@ -256,6 +263,7 @@ export function validateAndLoadConfig(env: NodeJS.ProcessEnv = process.env): App
     waEnabled = parseBool(env.WHATSAPP_ENABLED, false);
     tgEnabled = parseBool(env.TELEGRAM_ENABLED, false);
     backupEnabled = parseBool(env.BACKUP_ENABLED, true);
+    qrisCardEnabled = parseBool(env.QRIS_CARD_ENABLED, true);
     const defaultTrustProxy = Boolean(
       env.K_SERVICE ||
         (env.APP_URL &&
@@ -345,13 +353,22 @@ export function validateAndLoadConfig(env: NodeJS.ProcessEnv = process.env): App
     ? backupDir
     : path.resolve(process.cwd(), backupDir);
 
+  const resolvedShopName = (env.SHOP_NAME || 'Sync v2').trim() || 'Sync v2';
+  const qrisMerchantName = (env.QRIS_MERCHANT_NAME || '').trim() || resolvedShopName;
+
   return {
     nodeEnv,
     port,
-    shopName: (env.SHOP_NAME || 'Sync v2').trim() || 'Sync v2',
+    shopName: resolvedShopName,
     timezone: normalizeTimezone(env.APP_TIMEZONE),
     logLevel,
     appUrl,
+    qrisCard: {
+      enabled: qrisCardEnabled,
+      merchantName: qrisMerchantName,
+      nmid: (env.QRIS_NMID || '').trim(),
+      terminalId: (env.QRIS_TERMINAL_ID ?? 'A01').trim(),
+    },
     database: {
       path: resolvedDbPath,
     },
@@ -514,6 +531,7 @@ export function getSafeConfigSummary(cfg: AppConfig = config) {
     nodeEnv: cfg.nodeEnv,
     port: cfg.port,
     shopName: cfg.shopName,
+    qrisCard: cfg.qrisCard,
     timezone: cfg.timezone,
     logLevel: cfg.logLevel,
     transaction: cfg.transaction,

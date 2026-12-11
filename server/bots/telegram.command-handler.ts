@@ -101,7 +101,11 @@ export interface TelegramInlineButton {
 
 export interface TelegramReplyTransport {
   reply(text: string, buttons?: TelegramInlineButton[][]): Promise<void>;
-  sendQris?(caption: string, qris?: { qrString?: string; qrUrl?: string }, buttons?: TelegramInlineButton[][]): Promise<number | null>;
+  sendQris?(
+    caption: string,
+    qris?: { qrString?: string; qrUrl?: string; amount?: number; expiresAt?: string | null; merchantName?: string },
+    buttons?: TelegramInlineButton[][]
+  ): Promise<number | null>;
   sendStatusMessage?(text: string): Promise<(() => Promise<void>) | void>;
   answerCbQuery?(text?: string, showAlert?: boolean): Promise<void>;
   deleteSourceMessage?(): Promise<void>;
@@ -295,7 +299,11 @@ function createTelegrafTransport(bot: Telegraf, ctx: Context): TelegramReplyTran
         recordTelegramBotMessageId(chatId, sent.message_id);
       }
     },
-    async sendQris(caption: string, qris?: { qrString?: string; qrUrl?: string }, buttons?: TelegramInlineButton[][]) {
+    async sendQris(
+      caption: string,
+      qris?: { qrString?: string; qrUrl?: string; amount?: number; expiresAt?: string | null; merchantName?: string },
+      buttons?: TelegramInlineButton[][]
+    ) {
       if (!chatId) return null;
       void bot.telegram.sendChatAction(chatId, 'upload_photo').catch(() => undefined);
       const msgId = await sendTelegramQrisInvoice(bot, chatId, caption, qris, toMarkupKeyboard(buttons));
@@ -1263,7 +1271,17 @@ export async function executeTelegramOrder(
     ];
 
     if (transport.sendQris) {
-      const msgId = await transport.sendQris(caption, result.qris, qrisButtons);
+      const msgId = await transport.sendQris(
+        caption,
+        result.qris
+          ? {
+              ...result.qris,
+              amount: result.qris.amount ?? tx.payment_amount,
+              expiresAt: result.qris.expiresAt ?? tx.expired_at,
+            }
+          : undefined,
+        qrisButtons
+      );
       if (!params.dryRun && msgId) {
         saveQrMessageReference(tx.transaction_id, {
           platform: 'TELEGRAM',

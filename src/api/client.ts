@@ -296,6 +296,18 @@ export const api = {
   },
 
   getSettings: () => requestJson<{ ok: true; data: any }>('/api/admin/settings'),
+  previewQrisCard: (amount = 5000) =>
+    requestJson<{
+      ok: true;
+      data: {
+        imageDataUrl: string;
+        enabled: boolean;
+        merchantName: string;
+        nmid: string | null;
+        terminalId: string;
+        sampleAmount: number;
+      };
+    }>(`/api/admin/settings/qris-preview?amount=${encodeURIComponent(String(amount))}`),
   runDigiflazzDiagnostic: () =>
     requestJson<{
       ok: true;

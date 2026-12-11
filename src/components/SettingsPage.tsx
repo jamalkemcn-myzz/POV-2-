@@ -28,6 +28,9 @@ export function SettingsPage({ permissions }: { permissions: string[] }) {
   } | null>(null);
   const [confDesc, setConfDesc] = useState('');
   const [confDescBusy, setConfDescBusy] = useState(false);
+  const [qrisPreviewAmount, setQrisPreviewAmount] = useState('5000');
+  const [qrisPreviewUrl, setQrisPreviewUrl] = useState<string | null>(null);
+  const [qrisPreviewBusy, setQrisPreviewBusy] = useState(false);
 
   const canManageAdmins = permissions.includes('admins:manage');
   const canWriteSettings = permissions.includes('settings:write');
@@ -38,10 +41,25 @@ export function SettingsPage({ permissions }: { permissions: string[] }) {
       const res = await api.getSettings();
       setData(res.data);
       setConfDesc(res.data.confirmationDescription ?? '');
+      void loadQrisPreview(5000);
     } catch (err) {
       setMessage({ type: 'err', text: err instanceof Error ? err.message : 'Gagal memuat pengaturan' });
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadQrisPreview(amountNum?: number) {
+    const parsed = amountNum ?? Number(qrisPreviewAmount.replace(/\D/g, ''));
+    const targetAmount = Number.isFinite(parsed) && parsed > 0 ? parsed : 5000;
+    setQrisPreviewBusy(true);
+    try {
+      const res = await api.previewQrisCard(targetAmount);
+      setQrisPreviewUrl(res.data.imageDataUrl);
+    } catch {
+      setQrisPreviewUrl(null);
+    } finally {
+      setQrisPreviewBusy(false);
     }
   }
 
@@ -335,6 +353,85 @@ export function SettingsPage({ permissions }: { permissions: string[] }) {
               </button>
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Tampilan Kartu QRIS (.env) & Pratinjau */}
+      <div className="bg-[#131c2e] border border-[#1f2b42] rounded-lg overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#1f2b42] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-100">Kartu Pembayaran QRIS Otomatis (.env)</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Setiap invoice QRIS di WhatsApp & Telegram dibungkus menjadi kartu QRIS dengan nama toko dari <code className="font-mono text-[#60a5fa]">.env</code> dan nominal sesuai tagihan transaksi.
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 text-[11px] font-mono font-semibold rounded-md border ${
+              cfg.qrisCard?.enabled !== false
+                ? 'bg-emerald-950/50 border-emerald-800/60 text-emerald-300'
+                : 'bg-slate-900 border-slate-700 text-slate-400'
+            }`}
+          >
+            {cfg.qrisCard?.enabled !== false ? 'KARTU QRIS AKTIF' : 'MODE QR POLOS'}
+          </span>
+        </div>
+        <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7 space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3 bg-[#0f1727] border border-[#1f2b42] rounded-lg">
+                <p className="text-slate-400">Nama Toko di Kartu QRIS</p>
+                <p className="font-semibold text-slate-100 mt-1 text-sm">{cfg.qrisCard?.merchantName || cfg.shopName}</p>
+                <p className="text-[11px] font-mono text-slate-500 mt-1">SHOP_NAME / QRIS_MERCHANT_NAME</p>
+              </div>
+              <div className="p-3 bg-[#0f1727] border border-[#1f2b42] rounded-lg">
+                <p className="text-slate-400">NMID & Terminal</p>
+                <p className="font-mono font-semibold text-slate-100 mt-1">
+                  {cfg.qrisCard?.nmid || 'Otomatis dari QRIS'} · {cfg.qrisCard?.terminalId || 'A01'}
+                </p>
+                <p className="text-[11px] font-mono text-slate-500 mt-1">QRIS_NMID / QRIS_TERMINAL_ID</p>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-[#0f1727] border border-[#1f2b42] rounded-lg space-y-2">
+              <p className="font-medium text-slate-200">Uji Pratinjau Nominal Kartu QRIS</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  value={qrisPreviewAmount}
+                  onChange={(e) => setQrisPreviewAmount(e.target.value)}
+                  placeholder="5000"
+                  aria-label="Nominal uji pratinjau kartu QRIS"
+                  className="w-40 px-3 py-1.5 text-xs font-mono bg-[#0d1422] border border-[#28354e] text-slate-100 rounded-md"
+                />
+                <button
+                  type="button"
+                  disabled={qrisPreviewBusy}
+                  onClick={() => void loadQrisPreview()}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#1668ff] rounded-md hover:bg-[#2574ff] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  {qrisPreviewBusy ? 'Merender...' : 'Perbarui Pratinjau'}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Saat transaksi asli dibuat pelanggan, nominal pada kartu otomatis mengikuti <span className="font-mono text-slate-200">Rp total bayar</span> + waktu kedaluwarsa transaksi.
+              </p>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 flex justify-center">
+            {qrisPreviewUrl ? (
+              <img
+                src={qrisPreviewUrl}
+                alt="Pratinjau Kartu QRIS"
+                className="w-56 rounded-xl border border-[#28354e] shadow-lg bg-white"
+              />
+            ) : (
+              <div className="w-56 h-80 rounded-xl border border-[#1f2b42] bg-[#0f1727] flex items-center justify-center text-xs text-slate-500">
+                {qrisPreviewBusy ? 'Memuat pratinjau...' : 'Pratinjau belum tersedia'}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

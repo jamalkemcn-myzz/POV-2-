@@ -81,6 +81,7 @@ import {
   reconcileSingleTransactionManual,
 } from '../../services/reconciliation.service';
 import { digiflazzService } from '../../integrations/digiflazz.service';
+import { resolveQrisCardImageBuffer } from '../../integrations/qris-image';
 import { whatsappService } from '../../bots/whatsapp.service';
 import { telegramService } from '../../bots/telegram.service';
 import { centralScheduler } from '../../workers/scheduler';
@@ -811,6 +812,33 @@ adminRouter.get('/settings', requirePermission('settings:read'), (_req: Request,
       admins: listAdmins(),
     },
   });
+});
+
+adminRouter.get('/settings/qris-preview', requirePermission('settings:read'), async (req: Request, res: Response, next) => {
+  try {
+    const rawAmount = Number(req.query.amount ?? 5000);
+    const sampleAmount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.min(100_000_000, Math.round(rawAmount)) : 5000;
+    const expiresAt = new Date(Date.now() + config.transaction.invoiceExpiryMinutes * 60_000).toISOString();
+    const sampleQrString = `00020101021226590015ID.CO.GOPAY.WWW01189360091800000000000215${config.qrisCard.nmid || 'ID1026638488621'}0303UMI5204549953033605404${sampleAmount}5802ID5910${config.qrisCard.merchantName.slice(0, 10) || 'Sync v2'}6007JAKARTA6304DEMO`;
+    const buffer = await resolveQrisCardImageBuffer({
+      qrString: sampleQrString,
+      amount: sampleAmount,
+      expiresAt,
+    });
+    res.json({
+      ok: true,
+      data: {
+        imageDataUrl: `data:image/png;base64,${buffer.toString('base64')}`,
+        enabled: config.qrisCard.enabled,
+        merchantName: config.qrisCard.merchantName,
+        nmid: config.qrisCard.nmid || null,
+        terminalId: config.qrisCard.terminalId,
+        sampleAmount,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 adminRouter.post('/settings/digiflazz-diagnostic', requirePermission('settings:read'), async (req: Request, res: Response) => {

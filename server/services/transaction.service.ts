@@ -110,6 +110,8 @@ export interface CreateOrderResult {
   qris?: {
     qrString?: string;
     qrUrl?: string;
+    amount?: number;
+    expiresAt?: string | null;
   };
 }
 
@@ -280,7 +282,13 @@ export async function createOrder(
       return {
         ok: true,
         transaction: existingByIdem,
-        qris: parsedQris,
+        qris: parsedQris
+          ? {
+              ...parsedQris,
+              amount: existingByIdem.payment_amount,
+              expiresAt: existingByIdem.expired_at,
+            }
+          : undefined,
         customerBalance: currentBal,
         balanceAfter: currentBal,
       };
@@ -681,6 +689,8 @@ export async function createOrder(
     qris: {
       qrString: gwRes.qrString,
       qrUrl: gwRes.qrUrl,
+      amount: pendingTx.payment_amount,
+      expiresAt: pendingTx.expired_at,
     },
   };
 }
@@ -2276,7 +2286,11 @@ export function previewOrderDryRun(input: {
     ok: true,
     transaction: previewTransaction,
     customerBalance,
-    qris: { qrString },
+    qris: {
+      qrString,
+      amount: previewTransaction.payment_amount,
+      expiresAt: previewTransaction.expired_at,
+    },
   };
 }
 

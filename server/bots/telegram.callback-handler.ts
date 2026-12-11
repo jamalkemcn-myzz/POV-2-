@@ -1223,7 +1223,11 @@ export function registerTelegramCallbacks(bot: Telegraf): void {
           recordTelegramBotMessageId(chatId, sent.message_id);
         }
       },
-      async sendQris(caption: string, qris?: { qrString?: string; qrUrl?: string }, buttons?: TelegramInlineButton[][]) {
+      async sendQris(
+        caption: string,
+        qris?: { qrString?: string; qrUrl?: string; amount?: number; expiresAt?: string | null; merchantName?: string },
+        buttons?: TelegramInlineButton[][]
+      ) {
         if (!chatId) return null;
         void ctx.telegram.sendChatAction(chatId, 'upload_photo').catch(() => undefined);
         const msgId = await sendTelegramQrisInvoice(bot, chatId, caption, qris, toMarkupKeyboard(buttons));

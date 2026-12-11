@@ -1,5 +1,9 @@
 import http from 'node:http';
 import https from 'node:https';
+import QRCode from 'qrcode';
+import { config } from '../config/env';
+import { logger } from '../logging/logger';
+import { renderQrisCardPngBuffer } from './qris-card.renderer';
 
 export function appendRawFormatToQrisUrl(qrUrl: string): string {
   const trimmed = qrUrl.trim();
@@ -125,3 +129,64 @@ export async function fetchQrisImageBuffer(qrUrl: string, timeoutMs = 10_000): P
 
   throw lastErr instanceof Error ? lastErr : new Error('Gagal mengunduh gambar QRIS');
 }
+
+export async function resolveQrisCardImageBuffer(params: {
+  qrString?: string;
+  qrUrl?: string;
+  amount?: number | null;
+  expiresAt?: string | null;
+  merchantName?: string;
+  nmid?: string;
+  terminalId?: string;
+}): Promise<Buffer> {
+  const qrString = params.qrString?.trim() || undefined;
+  const qrUrl = params.qrUrl?.trim() || undefined;
+
+  if (qrString) {
+    if (!config.qrisCard.enabled) {
+      return QRCode.toBuffer(qrString, { width: 360, margin: 2 });
+    }
+    try {
+      return await renderQrisCardPngBuffer({
+        qrString,
+        amount: params.amount,
+        expiresAt: params.expiresAt,
+        merchantName: params.merchantName,
+        nmid: params.nmid,
+        terminalId: params.terminalId,
+      });
+    } catch (err) {
+      logger.warn('Styled QRIS card render from qrString failed, falling back to plain QR PNG', {
+        service: 'qris-card',
+        details: { error: err instanceof Error ? err.message : 'unknown' },
+      });
+      return QRCode.toBuffer(qrString, { width: 360, margin: 2 });
+    }
+  }
+
+  if (qrUrl) {
+    const rawBuffer = await fetchQrisImageBuffer(qrUrl);
+    if (!config.qrisCard.enabled) {
+      return rawBuffer;
+    }
+    try {
+      return await renderQrisCardPngBuffer({
+        qrImageBuffer: rawBuffer,
+        amount: params.amount,
+        expiresAt: params.expiresAt,
+        merchantName: params.merchantName,
+        nmid: params.nmid,
+        terminalId: params.terminalId,
+      });
+    } catch (err) {
+      logger.warn('Styled QRIS card render from qrUrl failed, falling back to raw QR image buffer', {
+        service: 'qris-card',
+        details: { error: err instanceof Error ? err.message : 'unknown' },
+      });
+      return rawBuffer;
+    }
+  }
+
+  throw new Error('qrString atau qrUrl wajib tersedia untuk membuat gambar QRIS');
+}
+
